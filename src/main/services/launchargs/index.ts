@@ -7,33 +7,36 @@ import MemoryStore from "../memorystore";
 import ProtectedAPIManager from "../protectedapimanager";
 import Service from "../service";
 import AppWindowManager from "../windowmanager";
-import { launchArgRegistry } from "./registry";
-import type {
-  LaunchArgDefinition,
-  LaunchArgPhase,
-  LaunchArgState,
-  LaunchWindowActions,
-} from "./types";
+import { parseLaunchArgs, parseUpdaterState, type ParsedLaunchArg, type UpdaterDialogState } from "./parser.mjs";
 
-interface ParsedLaunchArg {
-  name: string;
-  definition: LaunchArgDefinition;
-  value?: string;
+export type { UpdaterDialogState };
+
+export interface LaunchWindowActions {
+  openUpdaterDialog: (state?: UpdaterDialogState) => void;
+  openSettings: () => void;
+  openChangelog: () => void;
+  openMiniplayer: () => void;
+  openAuthorizeCompanion: () => void;
 }
 
+const REMOTE_COMMANDS: Record<string, string> = {
+  "play-pause": "playPause",
+  next: "next",
+  previous: "previous",
+};
+
 export default class LaunchArgsManager extends Service {
-  public static override readonly dependencies: DependencyConstructor<Service>[] =
-    [
-      ConfigStore,
-      MemoryStore<MemoryStoreSchema>,
-      ProtectedAPIManager,
-      AppWindowManager,
-    ];
+  public static override readonly dependencies: DependencyConstructor<Service>[] = [
+    ConfigStore,
+    MemoryStore<MemoryStoreSchema>,
+    ProtectedAPIManager,
+    AppWindowManager,
+  ];
 
   private parsedArgs: Map<string, ParsedLaunchArg> = new Map();
   private windowActions?: LaunchWindowActions;
 
-  public readonly state: LaunchArgState = {
+  public readonly state = {
     skipUpdateCheck: false,
     startMinimized: false,
     forceDevTools: false,
@@ -42,25 +45,25 @@ export default class LaunchArgsManager extends Service {
   };
 
   public override onPreInitialized() {
-    this.parsedArgs = this.parseCommandLine(process.argv);
+    this.parsedArgs = parseLaunchArgs(process.argv);
     if (this.parsedArgs.size > 0) {
       const names = Array.from(this.parsedArgs.keys(), (n) => `--${n}`);
       log.info(`Parsed launch arguments: ${names.join(", ")}`);
     }
 
-    this.runArgs(this.parsedArgs, "preInit");
+    for (const arg of this.parsedArgs.values()) {
+      this.runPreInitArg(arg.name);
+    }
   }
 
   public override onInitialized() {
     const memoryStore = this.getDependency(MemoryStore<MemoryStoreSchema>);
-    memoryStore.set("gpuDisabledByFlag", this.state.gpuDisabledByFlag);
-    memoryStore.set("safeModeEnabled", this.state.safeModeEnabled);
-    memoryStore.set("safeModeOverrides", "");
+    if (this.state.gpuDisabledByFlag) memoryStore.set("gpuDisabledByFlag", true);
+    if (this.state.safeModeEnabled) memoryStore.set("safeModeEnabled", true);
     log.info("LaunchArgsManager initialized");
   }
 
   public override onPostInitialized() {}
-
   public override onTerminated() {}
 
   public isDevToolsEnabled(): boolean {
@@ -71,66 +74,93 @@ export default class LaunchArgsManager extends Service {
 
   public runReady(actions: LaunchWindowActions) {
     this.windowActions = actions;
-    this.runArgs(this.parsedArgs, "ready");
+    for (const arg of this.parsedArgs.values()) {
+      this.runRuntimeArg(arg, "ready");
+    }
   }
 
   public handleSecondInstance(commandLine: string[]): boolean {
-    const args = this.parseCommandLine(commandLine);
-    if (args.size === 0) return false;
-
-    return this.runArgs(args, "secondInstance");
-  }
-
-  private runArgs(
-    args: Map<string, ParsedLaunchArg>,
-    phase: LaunchArgPhase,
-  ): boolean {
+    const args = parseLaunchArgs(commandLine);
     let handled = false;
-    for (const parsed of args.values()) {
-      const handler = parsed.definition.phases[phase];
-      if (!handler) continue;
-
-      handled = true;
-      try {
-        handler({
-          getService: (service) => this.getDependency(service),
-          state: this.state,
-          windows: this.windowActions,
-          value: parsed.value,
-        });
-      } catch (error) {
-        log.error(
-          `Failed to execute launch arg '--${parsed.name}' (${phase})`,
-          error,
-        );
+    for (const arg of args.values()) {
+      if (this.runRuntimeArg(arg, "secondInstance")) {
+        handled = true;
       }
     }
-
     return handled;
   }
 
-  private parseCommandLine(argv: string[]): Map<string, ParsedLaunchArg> {
-    const result = new Map<string, ParsedLaunchArg>();
-
-    for (const rawArg of argv) {
-      if (!rawArg.startsWith("--")) continue;
-
-      const eqIndex = rawArg.indexOf("=");
-      const rawName = (
-        eqIndex === -1 ? rawArg.slice(2) : rawArg.slice(2, eqIndex)
-      ).toLowerCase();
-      const definition = Object.hasOwn(launchArgRegistry, rawName)
-        ? launchArgRegistry[rawName]
-        : undefined;
-      if (!definition) continue;
-
-      result.set(rawName, {
-        name: rawName,
-        definition,
-        value: eqIndex === -1 ? undefined : rawArg.slice(eqIndex + 1),
-      });
+  private runPreInitArg(name: string) {
+    switch (name) {
+      case "update-dialog":
+        this.state.skipUpdateCheck = true;
+        break;
+      case "skip-update":
+        this.state.skipUpdateCheck = true;
+        log.info("Launch arg: skipping startup update check");
+        break;
+      case "start-minimized":
+        this.state.startMinimized = true;
+        log.info("Launch arg: starting minimized");
+        break;
+      case "disable-hardware-acceleration":
+        this.state.gpuDisabledByFlag = true;
+        app.disableHardwareAcceleration();
+        log.info("Launch arg: hardware acceleration disabled");
+        break;
+      case "safe-mode":
+        this.state.safeModeEnabled = true;
+        log.info("Launch arg: safe mode enabled (integrations disabled)");
+        break;
+      case "devtools":
+        this.state.forceDevTools = true;
+        if (!app.isPackaged) {
+          this.getDependency(AppWindowManager).autoOpenDevTools = true;
+        }
+        log.info("Launch arg: DevTools force-enabled");
+        break;
     }
+  }
 
-    return result;
+  private runRuntimeArg(arg: ParsedLaunchArg, phase: "ready" | "secondInstance"): boolean {
+    try {
+      switch (arg.name) {
+        case "update-dialog":
+          this.windowActions?.openUpdaterDialog(
+            parseUpdaterState(arg.value, (v) => log.warn(`Invalid updater dialog state '${v}', defaulting to 'checking'`)),
+          );
+          return true;
+        case "settings":
+          this.windowActions?.openSettings();
+          return true;
+        case "changelog":
+          this.windowActions?.openChangelog();
+          return true;
+        case "miniplayer":
+          this.windowActions?.openMiniplayer();
+          return true;
+        case "authorize-companion":
+          this.windowActions?.openAuthorizeCompanion();
+          return true;
+        case "show":
+          if (phase !== "secondInstance") return false;
+          this.getDependency(AppWindowManager).focusMainOrCloseMiniplayer();
+          return true;
+        case "hide":
+          if (phase !== "secondInstance") return false;
+          this.getDependency(AppWindowManager).hideMainWindows();
+          return true;
+        default: {
+          if (phase !== "secondInstance") return false;
+          const command = REMOTE_COMMANDS[arg.name];
+          if (!command) return false;
+          this.getDependency(ProtectedAPIManager).createOrGetAPI("RemoteControl").postMessage("execute", command);
+          return true;
+        }
+      }
+    } catch (error) {
+      log.error(`Failed to execute launch arg '--${arg.name}' (${phase})`, error);
+      return true;
+    }
   }
 }

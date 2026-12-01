@@ -35,6 +35,7 @@ import { PlayerState, RepeatMode } from "~shared/playerstatestore/types";
 import PlayerStateStore from "../../../../services/playerstatestore";
 import ProtectedAPIManager from "../../../../services/protectedapimanager";
 import AppWindowManager from "../../../../services/windowmanager";
+import LaunchArgsManager from "../../../../services/launchargs";
 import { createAuthorizeCompanionWindow } from "../..";
 
 export const transformPlayerState = (state: PlayerState) => {
@@ -374,6 +375,7 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         requestId,
         appName: authData.appName,
         code: request.body.code,
+        devTools: options.getService(LaunchArgsManager).isDevToolsEnabled(),
         autoOpenDevTools: options.getService(AppWindowManager).autoOpenDevTools
       });
       authorizationWindow.flashFrame(true);

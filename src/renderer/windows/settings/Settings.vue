@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, type Ref, type WritableComputedRef } from "vue";
+import { ref } from "vue";
 import KeybindInput from "../../components/KeybindInput.vue";
 import YTMDSetting from "../../components/YTMDSetting.vue";
 import { StoreSchema, TrayIconStyle } from "~shared/store/schema";
@@ -138,60 +138,12 @@ const companionServerAuthWindowEnabled = ref<boolean>(await memoryStore.get("com
 
 const autoUpdaterDisabled = ref<boolean>(await memoryStore.get("autoUpdaterDisabled"));
 
-type SafeModeKey =
-  | "general.showNotificationOnSongChange"
-  | "appearance.customCSSEnabled"
-  | "playback.ratioVolume"
-  | "integrations.companionServerEnabled"
-  | "integrations.discordPresenceEnabled"
-  | "integrations.lastFMEnabled"
-  | "integrations.enhancedMediaServiceEnabled";
-
-function parseOverrides(raw: unknown): string[] {
-  return typeof raw === "string" ? raw.split(",").filter(Boolean) : [];
-}
-
 const gpuDisabledByFlag = ref<boolean>((await memoryStore.get("gpuDisabledByFlag")) === true);
 const safeModeEnabled = ref<boolean>((await memoryStore.get("safeModeEnabled")) === true);
-const safeModeOverrides = ref<string[]>(parseOverrides(await memoryStore.get("safeModeOverrides")));
 
-function isFlagActive(key: string, active: Ref<boolean>) {
-  return active.value && !safeModeOverrides.value.includes(key);
+function safeModeNote(enabled: boolean, fallback?: string) {
+  return safeModeEnabled.value && enabled ? "Disabled for this startup (--safe-mode)" : fallback;
 }
-
-function flagOverride(key: string, source: Ref<boolean>, active: Ref<boolean>, value: boolean, isIntegration = false) {
-  return computed({
-    get: () => (isFlagActive(key, active) ? value : source.value),
-    set: next => {
-      source.value = next;
-
-      if (isIntegration) {
-        if (!safeModeOverrides.value.includes(key)) {
-          safeModeOverrides.value = [...safeModeOverrides.value, key];
-        }
-        if (active.value && next) window.ytmd.overrideSafeMode(key);
-      } else {
-        memoryStore.set("gpuDisabledByFlag", false);
-      }
-    }
-  });
-}
-
-function safeModeNote(key: SafeModeKey, fallback?: string) {
-  return isFlagActive(key, safeModeEnabled) ? "Disabled for this startup (--safe-mode)" : fallback;
-}
-
-const effectiveDisableHardwareAcceleration = flagOverride("general.disableHardwareAcceleration", disableHardwareAcceleration, gpuDisabledByFlag, true);
-
-const safeModeModels = reactive({
-  "general.showNotificationOnSongChange": flagOverride("general.showNotificationOnSongChange", showNotificationOnSongChange, safeModeEnabled, false, true),
-  "appearance.customCSSEnabled": flagOverride("appearance.customCSSEnabled", customCSSEnabled, safeModeEnabled, false, true),
-  "playback.ratioVolume": flagOverride("playback.ratioVolume", ratioVolume, safeModeEnabled, false, true),
-  "integrations.companionServerEnabled": flagOverride("integrations.companionServerEnabled", companionServerEnabled, safeModeEnabled, false, true),
-  "integrations.discordPresenceEnabled": flagOverride("integrations.discordPresenceEnabled", discordPresenceEnabled, safeModeEnabled, false, true),
-  "integrations.lastFMEnabled": flagOverride("integrations.lastFMEnabled", lastFMEnabled, safeModeEnabled, false, true),
-  "integrations.enhancedMediaServiceEnabled": flagOverride("integrations.enhancedMediaServiceEnabled", enhancedMediaServiceEnabled, safeModeEnabled, false, true)
-} satisfies Record<SafeModeKey, WritableComputedRef<boolean>>);
 
 const lastFMAuthenticationStep = ref<number>(await memoryStore.get("lastFMAuthenticationStep"));
 
@@ -216,7 +168,6 @@ memoryStore.onStateChanged(newState => {
   autoUpdaterDisabled.value = newState.autoUpdaterDisabled;
   gpuDisabledByFlag.value = newState.gpuDisabledByFlag ?? false;
   safeModeEnabled.value = newState.safeModeEnabled ?? false;
-  safeModeOverrides.value = parseOverrides(newState.safeModeOverrides);
   checkingForUpdate.value = newState.autoUpdaterChecking;
   updateAvailable.value = newState.autoUpdaterAvailable;
   updateNotAvailable.value = newState.autoUpdaterNotAvailable;
@@ -403,10 +354,10 @@ function stepLastFMAuth() {
             @change="settingsChanged"
           />
           <YTMDSetting
-            v-model="safeModeModels['general.showNotificationOnSongChange']"
+            v-model="showNotificationOnSongChange"
             type="checkbox"
             name="Show notification on song change"
-            :description="safeModeNote('general.showNotificationOnSongChange')"
+            :description="safeModeNote(showNotificationOnSongChange)"
             @change="settingsChanged"
           />
           <YTMDSetting
@@ -420,11 +371,11 @@ function stepLastFMAuth() {
             <input v-model="startMinimized" @change="settingsChanged" class="toggle" type="checkbox" />
           </div>-->
           <YTMDSetting
-            v-model="effectiveDisableHardwareAcceleration"
+            v-model="disableHardwareAcceleration"
             type="checkbox"
             restart-required
             name="Disable hardware acceleration"
-            :description="isFlagActive('general.disableHardwareAcceleration', gpuDisabledByFlag) ? 'Disabled for this startup via launch flag' : undefined"
+            :description="gpuDisabledByFlag ? 'Disabled for this startup via launch flag' : undefined"
             @change="settingChangedRequiresRestart"
           />
         </div>
@@ -441,14 +392,14 @@ function stepLastFMAuth() {
             @change="settingsChanged"
           />
           <YTMDSetting
-            v-model="safeModeModels['appearance.customCSSEnabled']"
+            v-model="customCSSEnabled"
             type="checkbox"
             name="Custom CSS"
-            :description="safeModeNote('appearance.customCSSEnabled')"
+            :description="safeModeNote(customCSSEnabled)"
             @change="settingsChanged"
           />
           <YTMDSetting
-            v-if="safeModeModels['appearance.customCSSEnabled']"
+            v-if="customCSSEnabled"
             v-model="customCSSPath"
             type="file"
             indented
@@ -509,10 +460,10 @@ function stepLastFMAuth() {
             @change="settingChangedRequiresRestart"
           />
           <YTMDSetting
-            v-model="safeModeModels['playback.ratioVolume']"
+            v-model="ratioVolume"
             type="checkbox"
             name="Ratio volume"
-            :description="safeModeNote('playback.ratioVolume')"
+            :description="safeModeNote(ratioVolume)"
             @change="settingsChanged"
           />
         </div>
@@ -522,16 +473,16 @@ function stepLastFMAuth() {
           class="integrations-tab"
         >
           <YTMDSetting
-            v-model="safeModeModels['integrations.companionServerEnabled']"
+            v-model="companionServerEnabled"
             type="checkbox"
             name="Companion server"
-            :description="safeModeNote('integrations.companionServerEnabled')"
+            :description="safeModeNote(companionServerEnabled)"
             :disabled="!safeStorageAvailable"
             disabled-message="This integration cannot be enabled due to safeStorage being unavailable"
             @change="settingsChanged"
           />
           <YTMDSetting
-            v-if="safeModeModels['integrations.companionServerEnabled'] && safeStorageAvailable"
+            v-if="companionServerEnabled && safeStorageAvailable"
             v-model="companionServerCORSWildcardEnabled"
             type="checkbox"
             indented
@@ -540,7 +491,7 @@ function stepLastFMAuth() {
             @change="settingsChanged"
           />
           <YTMDSetting
-            v-if="safeModeModels['integrations.companionServerEnabled'] && safeStorageAvailable"
+            v-if="companionServerEnabled && safeStorageAvailable"
             v-model="companionServerAuthWindowEnabled"
             type="checkbox"
             indented
@@ -549,7 +500,7 @@ function stepLastFMAuth() {
             @change="memorySettingsChanged"
           />
           <YTMDSetting
-            v-if="safeModeModels['integrations.companionServerEnabled'] && safeStorageAvailable"
+            v-if="companionServerEnabled && safeStorageAvailable"
             type="custom"
             flex-column
             indented
@@ -597,14 +548,14 @@ function stepLastFMAuth() {
             </div>
           </YTMDSetting>
           <YTMDSetting
-            v-model="safeModeModels['integrations.discordPresenceEnabled']"
+            v-model="discordPresenceEnabled"
             type="checkbox"
             name="Discord rich presence"
-            :description="safeModeNote('integrations.discordPresenceEnabled')"
+            :description="safeModeNote(discordPresenceEnabled)"
             @change="settingsChanged"
           />
           <div
-            v-if="safeModeModels['integrations.discordPresenceEnabled'] && discordPresenceConnectionFailed"
+            v-if="discordPresenceEnabled && discordPresenceConnectionFailed"
             class="setting indented"
           >
             <p class="discord-failure">
@@ -615,16 +566,16 @@ function stepLastFMAuth() {
             </button>
           </div>
           <YTMDSetting
-            v-model="safeModeModels['integrations.lastFMEnabled']"
+            v-model="lastFMEnabled"
             type="checkbox"
             name="Last.fm scrobbling"
-            :description="safeModeNote('integrations.lastFMEnabled')"
+            :description="safeModeNote(lastFMEnabled)"
             :disabled="!safeStorageAvailable"
             disabled-message="This integration cannot be enabled due to safeStorage being unavailable"
             @change="settingsChanged"
           />
           <div
-            v-if="safeModeModels['integrations.lastFMEnabled']"
+            v-if="lastFMEnabled"
             class="setting indented"
           >
             <div class="name-with-description">
@@ -648,7 +599,7 @@ function stepLastFMAuth() {
             </button>
           </div>
           <div
-            v-if="safeModeModels['integrations.lastFMEnabled'] && lastFMAuthenticationStep === 0"
+            v-if="lastFMEnabled && lastFMAuthenticationStep === 0"
             class="setting indented"
           >
             <p>
@@ -659,7 +610,7 @@ function stepLastFMAuth() {
             </button>
           </div>
           <div
-            v-if="safeModeModels['integrations.lastFMEnabled'] && lastFMAuthenticationStep === 1"
+            v-if="lastFMEnabled && lastFMAuthenticationStep === 1"
             class="setting indented"
           >
             <p>
@@ -670,7 +621,7 @@ function stepLastFMAuth() {
             </button>
           </div>
           <YTMDSetting
-            v-if="safeModeModels['integrations.lastFMEnabled']"
+            v-if="lastFMEnabled"
             v-model="scrobblePercent"
             class="settings indented"
             type="range"
@@ -682,11 +633,11 @@ function stepLastFMAuth() {
             @change="settingsChanged"
           />
           <YTMDSetting
-            v-model="safeModeModels['integrations.enhancedMediaServiceEnabled']"
+            v-model="enhancedMediaServiceEnabled"
             type="checkbox"
             restart-required
             name="Enhanced media service"
-            :description="safeModeNote('integrations.enhancedMediaServiceEnabled', 'An enhanced media service that can provide better media button controls')"
+            :description="safeModeNote(enhancedMediaServiceEnabled, 'An enhanced media service that can provide better media button controls')"
             :disabled="isDarwin"
             disabled-message="This integration is not available on your platform"
             beta

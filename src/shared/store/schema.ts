@@ -102,7 +102,6 @@ export type MemoryStoreSchema = {
 
   gpuDisabledByFlag: boolean;
   safeModeEnabled: boolean;
-  safeModeOverrides: string;
 
   lastFMAuthenticationStep: number;
   lastFMToken: string;

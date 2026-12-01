@@ -29,8 +29,7 @@ import ProtocolManager from "./services/protocolmanager";
 import PlayerStateStore from "./services/playerstatestore";
 import ProtectedAPIManager from "./services/protectedapimanager";
 import { VideoType } from "~shared/playerstatestore/types";
-import LaunchArgsManager from "./services/launchargs";
-import { UpdaterDialogState } from "./services/launchargs/types";
+import LaunchArgsManager, { UpdaterDialogState } from "./services/launchargs";
 
 declare const ALL_WINDOWS_VITE_DEV_SERVER_URL: string;
 
@@ -606,23 +605,11 @@ app.on("ready", async () => {
   // Wait for the main window to be ready
   await mainWindow.ready();
 
-  let resolveAppLoaded!: () => void;
-  const appLoadedPromise = new Promise<void>(resolve => {
-    resolveAppLoaded = resolve;
-  });
-  const appLoadedTimeout = setTimeout(resolveAppLoaded, 10000);
-  appLoadedTimeout.unref?.();
-  const finishAppLoad = () => {
-    clearTimeout(appLoadedTimeout);
-    resolveAppLoaded();
-  };
-
   // Attach events for the ytmviewmanager
   ytmViewManager.on("status-changed", async () => {
     mainView.webContents?.send("ytmView:statusChanged", ytmViewManager.status);
     if (ytmViewManager.status === YTMViewStatus.Ready) {
       await mainView.hide(true);
-      finishAppLoad();
       if (ytmViewManager.hasError()) {
         const hookError = ytmViewManager.getError();
         const setupFlags = ytmViewManager.getSetupFlags();
@@ -662,7 +649,6 @@ app.on("ready", async () => {
   });
   ytmViewManager.on("load-errored", () => {
     mainView.webContents?.send("ytmView:loadError", ytmViewManager.loadError);
-    finishAppLoad();
   });
 
   // Initially create the YTM view and attach it
@@ -738,10 +724,12 @@ app.on("ready", async () => {
 
   const openUpdaterDialog = (state?: UpdaterDialogState) => {
     const win = createUpdaterWindow(mainWindow.isVisible() ? mainWindow._getElectronWindow() : undefined);
-    win.ready().then(() => win.webContents?.send(`autoUpdater:${state ?? "checking"}`));
+    const wc = win.webContents;
+    if (!wc) return;
+    const sendState = () => wc.send(`autoUpdater:${state ?? "checking"}`);
+    if (wc.isLoading()) wc.once("did-finish-load", sendState);
+    else sendState();
   };
-
-  await appLoadedPromise;
 
   launchArgsManager.runReady({
     openUpdaterDialog,
