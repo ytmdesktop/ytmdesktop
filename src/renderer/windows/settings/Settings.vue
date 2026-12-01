@@ -138,6 +138,13 @@ const companionServerAuthWindowEnabled = ref<boolean>(await memoryStore.get("com
 
 const autoUpdaterDisabled = ref<boolean>(await memoryStore.get("autoUpdaterDisabled"));
 
+const gpuDisabledByFlag = ref<boolean>((await memoryStore.get("gpuDisabledByFlag")) === true);
+const safeModeEnabled = ref<boolean>((await memoryStore.get("safeModeEnabled")) === true);
+
+function safeModeNote(enabled: boolean, fallback?: string) {
+  return safeModeEnabled.value && enabled ? "Disabled for this startup (--safe-mode)" : fallback;
+}
+
 const lastFMAuthenticationStep = ref<number>(await memoryStore.get("lastFMAuthenticationStep"));
 
 memoryStore.onStateChanged(newState => {
@@ -159,6 +166,8 @@ memoryStore.onStateChanged(newState => {
   safeStorageAvailable.value = newState.safeStorageAvailable;
 
   autoUpdaterDisabled.value = newState.autoUpdaterDisabled;
+  gpuDisabledByFlag.value = newState.gpuDisabledByFlag ?? false;
+  safeModeEnabled.value = newState.safeModeEnabled ?? false;
   checkingForUpdate.value = newState.autoUpdaterChecking;
   updateAvailable.value = newState.autoUpdaterAvailable;
   updateNotAvailable.value = newState.autoUpdaterNotAvailable;
@@ -348,6 +357,7 @@ function stepLastFMAuth() {
             v-model="showNotificationOnSongChange"
             type="checkbox"
             name="Show notification on song change"
+            :description="safeModeNote(showNotificationOnSongChange)"
             @change="settingsChanged"
           />
           <YTMDSetting
@@ -365,6 +375,7 @@ function stepLastFMAuth() {
             type="checkbox"
             restart-required
             name="Disable hardware acceleration"
+            :description="gpuDisabledByFlag ? 'Disabled for this startup via launch flag' : undefined"
             @change="settingChangedRequiresRestart"
           />
         </div>
@@ -384,6 +395,7 @@ function stepLastFMAuth() {
             v-model="customCSSEnabled"
             type="checkbox"
             name="Custom CSS"
+            :description="safeModeNote(customCSSEnabled)"
             @change="settingsChanged"
           />
           <YTMDSetting
@@ -451,6 +463,7 @@ function stepLastFMAuth() {
             v-model="ratioVolume"
             type="checkbox"
             name="Ratio volume"
+            :description="safeModeNote(ratioVolume)"
             @change="settingsChanged"
           />
         </div>
@@ -463,6 +476,7 @@ function stepLastFMAuth() {
             v-model="companionServerEnabled"
             type="checkbox"
             name="Companion server"
+            :description="safeModeNote(companionServerEnabled)"
             :disabled="!safeStorageAvailable"
             disabled-message="This integration cannot be enabled due to safeStorage being unavailable"
             @change="settingsChanged"
@@ -537,6 +551,7 @@ function stepLastFMAuth() {
             v-model="discordPresenceEnabled"
             type="checkbox"
             name="Discord rich presence"
+            :description="safeModeNote(discordPresenceEnabled)"
             @change="settingsChanged"
           />
           <div
@@ -554,6 +569,7 @@ function stepLastFMAuth() {
             v-model="lastFMEnabled"
             type="checkbox"
             name="Last.fm scrobbling"
+            :description="safeModeNote(lastFMEnabled)"
             :disabled="!safeStorageAvailable"
             disabled-message="This integration cannot be enabled due to safeStorage being unavailable"
             @change="settingsChanged"
@@ -621,7 +637,7 @@ function stepLastFMAuth() {
             type="checkbox"
             restart-required
             name="Enhanced media service"
-            description="An enhanced media service that can provide better media button controls"
+            :description="safeModeNote(enhancedMediaServiceEnabled, 'An enhanced media service that can provide better media button controls')"
             :disabled="isDarwin"
             disabled-message="This integration is not available on your platform"
             beta

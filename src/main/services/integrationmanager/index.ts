@@ -4,6 +4,7 @@ import { StoreSchema } from "~shared/store/schema";
 import { DependencyConstructor, ValueAtPath } from "~shared/types";
 import Service, { EventEmitterService } from "../service";
 import ConfigStore from "../configstore";
+import LaunchArgsManager from "../launchargs";
 import { ServiceHost } from "../servicehost";
 
 type IntegrationCreator<T> = new (...args: unknown[]) => T;
@@ -25,7 +26,7 @@ export default class IntegrationManager extends EventEmitterService<IntegrationM
   static readonly DISABLE = Symbol("IntegrationManager.DISABLE");
   static readonly SETUP = Symbol("IntegrationManager.SETUP");
 
-  public static override readonly dependencies: DependencyConstructor<Service>[] = [ConfigStore/*, FlagManager*/];
+  public static override readonly dependencies: DependencyConstructor<Service>[] = [ConfigStore, LaunchArgsManager /*, FlagManager*/];
 
   private integrations: Integration[] = [];
   private enabledIntegrations: Integration[] = [];
@@ -89,12 +90,16 @@ export default class IntegrationManager extends EventEmitterService<IntegrationM
   }
 
   private runIntegrationSetups() {
+    if (this.getDependency(LaunchArgsManager).state.safeModeEnabled) return;
+
     for (const integration of this.integrations) {
       integration[IntegrationManager.SETUP]();
     }
   }
 
   private async reconcileIntegrationEnableState(newState?: Readonly<StoreSchema>, oldState?: Readonly<StoreSchema>) {
+    if (this.getDependency(LaunchArgsManager).state.safeModeEnabled) return;
+
     const configStore = this.getDependency(ConfigStore);
     // const flagManager = this.getDependency(FlagManager);
 
