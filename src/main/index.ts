@@ -414,29 +414,72 @@ app.on("ready", async () => {
     });
     // On mac and windows `pop-up-menu` will keep the miniplayer above the dock or taskbar
     miniplayerWindow._getElectronWindow().setAlwaysOnTop(true, "pop-up-menu");
-    miniplayerWindow.on("electronwindow-will-resize", () => {
+    let compactMode = false;
+    let originalBounds: Electron.Rectangle | null = null;
+    const setMiniplayerAspectRatio = () => {
+      if (compactMode) {
+        miniplayerWindow.setAspectRatio(0);
+        return;
+      }
+
       const playerState = playerStateStore.getState();
       if (playerState.videoDetails?.videoType === VideoType.MusicVideo) {
         miniplayerWindow.setAspectRatio(16 / 9);
       } else if (playerState.videoDetails?.videoType === VideoType.MusicAudio) {
         miniplayerWindow.setAspectRatio(1);
+      } else {
+        miniplayerWindow.setAspectRatio(0);
+      }
+    };
+    const saveMiniplayerBounds = () => {
+      const bounds = miniplayerWindow._getElectronWindow().getBounds();
+      if (compactMode && originalBounds) {
+        originalBounds = { ...originalBounds, x: bounds.x, y: bounds.y };
+        stateManager.updateState({ miniplayerWindowBounds: originalBounds });
+      } else {
+        stateManager.updateState({ miniplayerWindowBounds: bounds });
+      }
+    };
+    miniplayerWindow.ipcOn("miniplayer:setCompactMode", (_event, compact: boolean) => {
+      if (compact === compactMode) return;
+
+      const electronWindow = miniplayerWindow._getElectronWindow();
+      if (compact) {
+        originalBounds = electronWindow.getBounds();
+        compactMode = true;
+        electronWindow.setMinimumSize(240, 150);
+        setMiniplayerAspectRatio();
+
+        const width = Math.max(originalBounds.width, 420);
+        const height = 150;
+        electronWindow.setBounds({
+          ...originalBounds,
+          width,
+          height
+        });
+      } else {
+        const boundsToRestore = originalBounds;
+        compactMode = false;
+        electronWindow.setMinimumSize(240, 240);
+        setMiniplayerAspectRatio();
+        if (boundsToRestore) {
+          electronWindow.setBounds(boundsToRestore);
+        }
+        originalBounds = null;
       }
     });
+    miniplayerWindow.on("electronwindow-will-resize", () => {
+      setMiniplayerAspectRatio();
+    });
     miniplayerWindow.on("electronwindow-resize", () => {
-      stateManager.updateState({
-        miniplayerWindowBounds: miniplayerWindow._getElectronWindow().getBounds()
-      });
+      saveMiniplayerBounds();
     });
     miniplayerWindow.on("electronwindow-move", () => {
-      stateManager.updateState({
-        miniplayerWindowBounds: miniplayerWindow._getElectronWindow().getBounds()
-      });
+      saveMiniplayerBounds();
     });
 
     miniplayerWindow.once("electronwindow-close", () => {
-      stateManager.updateState({
-        miniplayerWindowBounds: miniplayerWindow._getElectronWindow().getBounds()
-      });
+      saveMiniplayerBounds();
       mainWindow.showAndFocus();
     });
 
