@@ -52,6 +52,7 @@ declare global {
       restoreWindow(): void;
       closeWindow(): void;
       setAlwaysOnTopWindow(alwaysOnTop: boolean): void;
+      setMiniplayerCompactMode(compact: boolean): void;
       handleWindowEvents(callback: (args: WindowsEventArguments) => void);
       requestWindowState(): void;
 

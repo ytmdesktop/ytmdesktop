@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, useTemplateRef } from "vue";
+import { nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import { PlayerState, RepeatMode, Thumbnail, VideoState } from "~shared/playerstatestore/types";
 import RangeInput from "../../components/RangeInput.vue";
+
+const props = defineProps<{ compact: boolean }>();
 
 const state = ref<PlayerState | null>(null);
 state.value = await window.ytmd.playerStore.getState();
@@ -11,10 +13,19 @@ const volume = ref(state.value?.volume ?? 0);
 const videoProgress = ref(0);
 const videoLength = ref(0);
 const videoId = ref("");
+const artworkUrl = ref("");
 
 const seekbarContainer = useTemplateRef("seekbarContainer");
 const infoContainer = useTemplateRef("infoContainer");
 const infoTitle = useTemplateRef("infoTitle");
+const compactTrackInfo = useTemplateRef("compactTrackInfo");
+const compactTitle = useTemplateRef("compactTitle");
+
+function updateBackdrop() {
+  document.body.style.backgroundImage =
+    props.compact || !artworkUrl.value ? "" : `url("${artworkUrl.value}")`;
+  document.body.style.backgroundColor = props.compact ? "#181818" : "";
+}
 
 function getHighestResThumbnail(thumbnails: Thumbnail[]): string {
   return thumbnails.reduce(
@@ -30,11 +41,8 @@ async function stateChanged(newState) {
 
   if (newState.videoDetails && newState.videoDetails.id != videoId.value) {
     const thumbnailUrl = getHighestResThumbnail(newState.videoDetails?.thumbnails);
-    if (thumbnailUrl) {
-      document.body.style.backgroundImage = `url("${thumbnailUrl}")`;
-    } else {
-      document.body.style.backgroundImage = "";
-    }
+    artworkUrl.value = thumbnailUrl;
+    updateBackdrop();
     videoLength.value = newState.videoDetails.durationSeconds;
     videoId.value = newState.videoDetails.id;
 
@@ -51,13 +59,18 @@ async function stateChanged(newState) {
   state.value = newState;
 }
 
+watch(() => props.compact, () => {
+  updateBackdrop();
+  nextTick(reconcileMarquee);
+});
+
 function reconcileMarquee() {
-  if (infoTitle.value) {
-    if (infoTitle.value.scrollWidth > infoContainer.value.clientWidth) {
-      infoTitle.value.classList.add("marquee");
-    } else {
-      infoTitle.value.classList.remove("marquee");
-    }
+  if (infoTitle.value && infoContainer.value) {
+    infoTitle.value.classList.toggle("marquee", infoTitle.value.scrollWidth > infoContainer.value.clientWidth);
+  }
+
+  if (compactTitle.value && compactTrackInfo.value) {
+    compactTitle.value.classList.toggle("marquee", compactTitle.value.scrollWidth > compactTrackInfo.value.clientWidth);
   }
 }
 
@@ -144,7 +157,7 @@ window.addEventListener("resize", reconcileMarquee);
 
 <template>
   <div
-    v-if="state?.videoDetails != null"
+    v-if="state?.videoDetails != null && !compact"
     class="container"
   >
     <div class="pusher"></div>
@@ -264,6 +277,88 @@ window.addEventListener("resize", reconcileMarquee);
       </div>
     </div>
   </div>
+  <div v-else-if="state?.videoDetails != null" class="container compact">
+    <div class="compact-player">
+      <div class="compact-heading">
+        <div class="compact-artwork">
+          <img
+            v-if="artworkUrl"
+            :src="artworkUrl"
+            :alt="`${state.videoDetails.title} artwork`"
+          />
+          <span
+            v-else
+            class="icon material-symbols-outlined"
+          >music_note</span>
+        </div>
+        <div
+          ref="compactTrackInfo"
+          class="compact-track-info"
+        >
+          <div
+            ref="compactTitle"
+            class="compact-title"
+          >{{ state.videoDetails.title }}</div>
+          <div class="compact-artist">{{ state.videoDetails.author }}</div>
+        </div>
+      </div>
+      <div class="compact-controls">
+        <button title="Previous" aria-label="Previous" @click="previousVideo">
+          <span class="icon material-symbols-outlined">skip_previous</span>
+        </button>
+        <button
+          class="compact-play-pause"
+          :title="state?.trackState === VideoState.Playing ? 'Pause' : 'Play'"
+          :aria-label="
+            state?.trackState === VideoState.Playing ? 'Pause' : 'Play'
+          "
+          @click="playPauseVideo"
+        >
+          <span
+            v-if="
+              state?.trackState === VideoState.Paused ||
+              state?.trackState === VideoState.Unknown
+            "
+            class="icon material-symbols-outlined"
+            >play_circle</span
+          >
+          <span
+            v-if="state?.trackState === VideoState.Playing"
+            class="icon material-symbols-outlined"
+            >pause_circle</span
+          >
+          <span
+            v-if="state?.trackState === VideoState.Buffering"
+            class="icon material-symbols-outlined"
+            >data_saver_off</span
+          >
+        </button>
+        <button title="Next" aria-label="Next" @click="nextVideo">
+          <span class="icon material-symbols-outlined">skip_next</span>
+        </button>
+      </div>
+      <div
+        ref="seekbarContainer"
+        class="seekbar-container"
+        @mouseenter="showSeekHandle"
+        @mouseleave="hideSeekHandle"
+        @mousedown="startDrag"
+      >
+        <div class="seekbar">
+          <div
+            class="progress"
+            :style="{ width: `${(videoProgress / videoLength) * 100}%` }"
+          />
+          <div
+            v-if="seekHandleVisible"
+            id="handle"
+            class="handle"
+            :style="{ left: `${(videoProgress / videoLength) * 100}%` }"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
   <div
     v-else
     class="container unavailable"
@@ -284,6 +379,120 @@ window.addEventListener("resize", reconcileMarquee);
 .container.unavailable {
   justify-content: center;
   align-items: center;
+}
+
+.container.compact {
+  box-sizing: border-box;
+  padding: 0;
+}
+
+.compact-player {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 6px 18px;
+  border-radius: 18px;
+  background-color: #181818;
+}
+
+.compact-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 16px;
+}
+
+.compact-artwork {
+  display: flex;
+  width: 60px;
+  height: 60px;
+  flex: 0 0 60px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background-color: #292929;
+  color: #aaa;
+}
+
+.compact-artwork img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.compact-artwork .icon {
+  font-size: 34px;
+}
+
+.compact-track-info {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.compact-title,
+.compact-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.compact-artist {
+  margin-top: 2px;
+  color: #aaa;
+  font-size: 14px;
+}
+
+.compact-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.compact-controls button {
+  display: flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #eee;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.compact-controls .icon {
+  font-size: 20px;
+}
+
+.compact-controls .compact-play-pause {
+  width: 30px;
+  height: 30px;
+}
+
+.compact-controls .compact-play-pause .icon {
+  font-size: 20px;
+}
+
+.compact-player .seekbar-container {
+  padding: 0;
+}
+
+.compact-player .seekbar .progress,
+.compact-player .seekbar .handle {
+  background-color: #eee;
 }
 
 .pusher {

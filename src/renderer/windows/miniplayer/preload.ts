@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("ytmd", {
   restoreWindow: () => ipcRenderer.send("windowControls:restore"),
   closeWindow: () => ipcRenderer.send("windowControls:close"),
   setAlwaysOnTopWindow: (alwaysOnTop: boolean) => ipcRenderer.send("windowControls:setAlwaysOnTop", alwaysOnTop),
+  setMiniplayerCompactMode: (compact: boolean) => ipcRenderer.send("miniplayer:setCompactMode", compact),
   handleWindowEvents: (callback: (args: WindowsEventArguments) => void) =>
     ipcRenderer.on("windowControls:stateChanged", (event: Electron.IpcRendererEvent, args: WindowsEventArguments) => {
       callback(args);
