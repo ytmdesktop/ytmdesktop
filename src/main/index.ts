@@ -550,7 +550,19 @@ app.on("ready", async () => {
       }
     }
   ]);
-  tray.setToolTip("YTMDesktop");
+  let trayTooltip = "YTMDesktop";
+  const updateTrayTooltip = () => {
+    const { videoDetails } = serviceHost.getService(PlayerStateStore).getState();
+    const nextTooltip = videoDetails ? `${videoDetails.title} — ${videoDetails.author}` : "YTMDesktop";
+
+    if (nextTooltip !== trayTooltip) {
+      tray.setToolTip(nextTooltip);
+      trayTooltip = nextTooltip;
+    }
+  };
+  const playerStateStore = serviceHost.getService(PlayerStateStore);
+  playerStateStore.on("state-changed", updateTrayTooltip);
+  updateTrayTooltip();
   tray.setContextMenu(trayContextMenu);
   tray.on("click", () => {
     mainWindow.showAndFocus();
