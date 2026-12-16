@@ -44,7 +44,7 @@
     "oxfmt": "^0.41.0",
     "oxlint": "^1.89.0",
     "typescript": "^6.0.3",
-    "vite": "^8.3.5"
+    "vite": "^8.3.7"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.1",
