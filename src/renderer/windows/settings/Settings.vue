@@ -5,6 +5,7 @@ import YTMDSetting from "../../components/YTMDSetting.vue";
 import { StoreSchema, TrayIconStyle } from "~shared/store/schema";
 import { AuthToken } from "~shared/integrations/companion-server/types";
 import logo from "~assets/icons/ytmd.png";
+import { readCompanionAuthTokens } from "./companion-auth-tokens";
 
 declare const YTMD_GIT_COMMIT_HASH: string | undefined;
 declare const YTMD_GIT_BRANCH: string | undefined;
@@ -58,7 +59,7 @@ const ratioVolume = ref<boolean>(playback.ratioVolume);
 
 const companionServerEnabled = ref<boolean>(integrations.companionServerEnabled);
 const companionServerAuthTokens = ref<AuthToken[]>(
-  safeStorageAvailable.value ? (JSON.parse(await safeStorage.decryptString(integrations.companionServerAuthTokens)) ?? []) : []
+  safeStorageAvailable.value ? await readCompanionAuthTokens(integrations.companionServerAuthTokens, safeStorage.decryptString) : []
 );
 const companionServerCORSWildcardEnabled = ref<boolean>(integrations.companionServerCORSWildcardEnabled);
 const discordPresenceEnabled = ref<boolean>(integrations.discordPresenceEnabled);
@@ -100,7 +101,7 @@ store.onDidAnyChange(async newState => {
 
   companionServerEnabled.value = newState.integrations.companionServerEnabled;
   companionServerAuthTokens.value = safeStorageAvailable.value
-    ? (JSON.parse(await safeStorage.decryptString(newState.integrations.companionServerAuthTokens)) ?? [])
+    ? await readCompanionAuthTokens(newState.integrations.companionServerAuthTokens, safeStorage.decryptString)
     : [];
   companionServerCORSWildcardEnabled.value = newState.integrations.companionServerCORSWildcardEnabled;
   discordPresenceEnabled.value = newState.integrations.discordPresenceEnabled;
