@@ -30,7 +30,7 @@
     },
     "devDependencies": {
         "@types/electron": "^1.6.10",
-        "electron": "^11.4.9",
+        "electron": "^22.3.27",
         "electron-builder": "^22.9.1",
         "electron-rebuild": "^2.3.4",
         "husky": "^4.3.7",
@@ -39,6 +39,7 @@
         "pretty-quick": "^2.0.2"
     },
     "dependencies": {
+        "@electron/remote": "^2.1.2",
         "ace-builds": "^1.4.12",
         "discord-rpc": "^3.1.4",
         "electron-canvas-to-buffer": "^2.0.0",
@@ -47,7 +48,7 @@
         "electron-is-dev": "^1.2.0",
         "electron-localshortcut": "^3.2.1",
         "electron-log": "^4.3.1",
-        "electron-store": "^6.0.1",
+        "electron-store": "^8.1.0",
         "electron-updater": "^4.3.5",
         "i18n": "^0.13.2",
         "image-to-base64": "^2.1.1",

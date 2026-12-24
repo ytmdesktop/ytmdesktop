@@ -1,4 +1,5 @@
-const { remote, ipcRenderer: ipc } = require('electron')
+const { ipcRenderer: ipc } = require('electron')
+const remote = require('@electron/remote')
 const electronStore = require('electron-store')
 const store = new electronStore()
 const status = remote.getGlobal('sharedObj')

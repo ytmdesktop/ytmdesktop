@@ -1,4 +1,5 @@
-const { app } = require('electron').remote
+const remote = require('@electron/remote')
+const { app } = remote
 const markdown = require('markdown').markdown
 const fetch = require('node-fetch')
 const settingsProvider = require('../../providers/settingsProvider')

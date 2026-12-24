@@ -1,5 +1,5 @@
 const { ipcMain } = require('electron')
-const isDev = require('electron-is-dev')
+const isDev = require('../utils/isDev')
 const i18n = require('i18n')
 var http = require('https')
 var fs = require('fs')

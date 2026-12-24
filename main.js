@@ -15,6 +15,8 @@ const {
     powerMonitor,
 } = require('electron')
 const path = require('path')
+const remoteMain = require('@electron/remote/main')
+const electronStore = require('electron-store')
 const isDev = require('electron-is-dev')
 const ClipboardWatcher = require('electron-clipboard-watcher')
 const electronLocalshortcut = require('electron-localshortcut')
@@ -348,9 +350,9 @@ async function createWindow() {
         view.webContents.reload()
     })
 
-    view.webContents.on('new-window', (event, url) => {
-        event.preventDefault()
+    view.webContents.setWindowOpenHandler(({ url }) => {
         shell.openExternal(url)
+        return { action: 'deny' }
     })
 
     // view.webContents.openDevTools({ mode: 'detach' });
@@ -1928,6 +1930,15 @@ function handleOpenUrl(url) {
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
+// The `remote` module was removed from Electron, @electron/remote replaces it
+// and has to be enabled for every window whose page uses it.
+remoteMain.initialize()
+app.on('browser-window-created', (_, window) => {
+    remoteMain.enable(window.webContents)
+})
+// Lets electron-store work in renderers without the `remote` module
+electronStore.initRenderer()
+
 const gotTheLock = app.requestSingleInstanceLock()
 
 if (!gotTheLock) app.quit()

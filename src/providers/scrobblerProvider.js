@@ -1,4 +1,7 @@
-const { remote } = require('electron')
+// This provider is also loaded by the main process, where @electron/remote
+// can't be required
+const remote =
+    process.type === 'renderer' ? require('@electron/remote') : undefined
 const scribble = require('scribble')
 const settingsProvider = require('./settingsProvider')
 const http = require('http')

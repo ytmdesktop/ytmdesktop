@@ -1,4 +1,4 @@
-const { app, Menu, Tray, ipcMain } = require('electron')
+const { app, Menu, Tray, ipcMain, screen } = require('electron')
 const mediaControl = require('./mediaProvider')
 const nativeImage = require('electron').nativeImage
 const settingsProvider = require('./settingsProvider')
@@ -179,15 +179,16 @@ function setShinyTray() {
             tray.on('right-click', () => {
                 tray.popUpContextMenu(contextMenu)
             })
-            tray.on('click', (event, bound, position) => {
-                if (position.x < 32) {
+            tray.on('click', (event, bounds, position) => {
+                const x = shinyTrayClickX(bounds, position)
+                if (x < 32) {
                     // click at icon
                     if (!saved_mainWindow.isVisible()) {
                         saved_mainWindow.show()
                     } else if (!saved_mainWindow.isFocused()) {
                         saved_mainWindow.show()
                     } else saved_mainWindow.hide()
-                } else if (position.x > 130)
+                } else if (x > 130)
                     // click play/pause button
                     mediaControl.playPauseTrack(
                         saved_mainWindow.getBrowserView()
@@ -205,6 +206,16 @@ function setShinyTray() {
             data: `Failed to setShinyTray: ${error}`,
         })
     }
+}
+
+// Since macOS 27 the click position handed to the app is always the centre of
+// the status item, so measure from the item's left edge to the real cursor.
+function shinyTrayClickX(bounds, position) {
+    const cursor = screen.getCursorScreenPoint()
+    const x = cursor.x - bounds.x
+    const y = cursor.y - bounds.y
+    const inside = x >= 0 && x <= bounds.width && y >= 0 && y <= bounds.height
+    return inside ? x : position.x
 }
 
 function updateImage(payload) {
