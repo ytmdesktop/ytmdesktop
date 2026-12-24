@@ -500,9 +500,15 @@ function createPlayerColorRules() {
                     --ytmusic-nav-bar: #232323; /* default for collapsed player */
                 }
 
-                body[accent-enabled] ytmusic-app-layout[player-page-open_]{
+                body[accent-enabled] ytmusic-app-layout[player-page-open_],
+                body[accent-enabled] ytmusic-app-layout[player-page-open]{
                     --ytmusic-nav-bar: var(--ytm-album-color-muted);
                     --ytmusic-brand-background-solid: var(--ytm-album-color-vibrant);
+                    --ytmusic-player-bar-background: var(--ytm-album-color-vibrant);
+                }
+
+                body[accent-enabled][player-open] #guide-wrapper{
+                    background: var(--ytm-album-color-muted);
                 }
 
                 body[accent-enabled] #progress-bar {
