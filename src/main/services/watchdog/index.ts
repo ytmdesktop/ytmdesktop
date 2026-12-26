@@ -38,7 +38,14 @@ export default class WatchDog extends Service {
     return message;
   }
 
-  public override onPreInitialized() {}
+  public override onPreInitialized() {
+    // Logging must not crash the application when whatever launched it has closed the other end of stdout/stderr
+    for (const stream of [process.stdout, process.stderr]) {
+      stream.on("error", (error: NodeJS.ErrnoException) => {
+        if (error.code !== "EPIPE") throw error;
+      });
+    }
+  }
 
   public override onInitialized() {
     if (this._initialized) throw new Error("WatchDog is already initialized!");
